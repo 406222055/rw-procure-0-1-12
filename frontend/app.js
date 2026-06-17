@@ -2,7 +2,6 @@ const state = {
   data: null,
   selectedRequestId: null,
   statusFilter: "all",
-  templateFilterRequester: "",
   selectedTemplateId: null
 };
 
@@ -487,14 +486,14 @@ async function handleSaveTemplate(event) {
 }
 
 function renderTemplateManagerList() {
-  const requester = state.templateFilterRequester || currentRequester();
+  const requester = currentRequester();
   const templates = sortedTemplatesForUser(requester);
   if (!requester) {
     els.templateManagerList.innerHTML = `<div class="template-empty">请先在左侧「申请人」字段中输入姓名以查看模板</div>`;
     return;
   }
   if (!templates.length) {
-    els.templateManagerList.innerHTML = `<div class="template-empty">该申请人暂无模板</div>`;
+    els.templateManagerList.innerHTML = `<div class="template-empty">您暂无模板，可从申请详情中保存为模板</div>`;
     return;
   }
   els.templateManagerList.innerHTML = templates
@@ -521,27 +520,51 @@ function renderTemplateManagerList() {
 }
 
 function openManageTemplatesModal() {
-  els.templateRequesterInput.value = state.templateFilterRequester || currentRequester();
+  const requester = currentRequester();
+  if (!requester) {
+    toast("请先输入申请人姓名");
+    return;
+  }
+  els.templateRequesterInput.value = requester;
+  els.templateRequesterInput.readOnly = true;
   renderTemplateManagerList();
   openModal(els.manageTemplatesModal);
 }
 
 async function handleUseTemplate(templateId) {
-  const requester = state.templateFilterRequester || currentRequester();
+  const requester = currentRequester();
   const template = state.data.templates.find((t) => t.id === templateId && t.creator === requester);
   if (!template) {
-    toast("模板不存在");
+    toast("模板不存在或不属于当前申请人");
     return;
   }
-  fillFormFromTemplate(template);
+  try {
+    await api(`/api/templates/${templateId}/use`, {
+      method: "POST",
+      body: JSON.stringify({ requester })
+    });
+    const data = await api("/api/bootstrap");
+    replaceData(data);
+  } catch (error) {
+    toast(error.message);
+    return;
+  }
+  const fresh = state.data.templates.find((t) => t.id === templateId);
+  if (fresh) {
+    fillFormFromTemplate(fresh);
+  }
   closeModal(els.manageTemplatesModal);
-  toast(`已填充模板「${template.name}」，请确认并修改后提交`);
+  toast(`已填充模板「${template.name}」，可继续修改后提交`);
 }
 
 async function handleDeleteTemplate(templateId) {
   if (!confirm("确定删除该模板吗？")) return;
+  const requester = currentRequester();
   try {
-    await api(`/api/templates/${templateId}`, { method: "DELETE" });
+    await api(`/api/templates/${templateId}`, {
+      method: "DELETE",
+      body: JSON.stringify({ requester })
+    });
     const data = await api("/api/bootstrap");
     replaceData(data);
     renderTemplateManagerList();
@@ -651,13 +674,20 @@ els.templateSelect.addEventListener("change", async (event) => {
     return;
   }
   try {
-    await api(`/api/templates/${templateId}/use`, { method: "POST" });
+    await api(`/api/templates/${templateId}/use`, {
+      method: "POST",
+      body: JSON.stringify({ requester })
+    });
     const data = await api("/api/bootstrap");
     replaceData(data);
   } catch (error) {
     toast(error.message);
+    return;
   }
-  fillFormFromTemplate(template);
+  const fresh = state.data.templates.find((t) => t.id === templateId);
+  if (fresh) {
+    fillFormFromTemplate(fresh);
+  }
   toast(`已填充模板「${template.name}」，可继续修改后提交`);
 });
 
@@ -685,11 +715,6 @@ if (requesterInput) {
     renderTemplateSelect();
   });
 }
-
-els.templateRequesterInput.addEventListener("input", (event) => {
-  state.templateFilterRequester = event.target.value.trim();
-  renderTemplateManagerList();
-});
 
 els.templateManagerList.addEventListener("click", async (event) => {
   const useBtn = event.target.closest("[data-action='useTemplate']");

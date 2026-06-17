@@ -266,11 +266,17 @@ async function handleApi(req, res, pathname) {
     const requestId = nextId(store, "request", "req");
     let templateName = null;
     if (payload.templateId) {
-      const template = store.templates.find((t) => t.id === payload.templateId && t.creator === payload.requester);
-      if (template) {
-        templateName = template.name;
-        template.lastUsedAt = new Date().toISOString();
+      const template = store.templates.find((t) => t.id === payload.templateId);
+      if (!template) {
+        sendError(res, 404, "模板不存在");
+        return;
       }
+      if (template.creator !== payload.requester) {
+        sendError(res, 403, "只能使用本人创建的模板");
+        return;
+      }
+      templateName = template.name;
+      template.lastUsedAt = new Date().toISOString();
     }
     const request = {
       id: requestId,
@@ -550,9 +556,15 @@ async function handleApi(req, res, pathname) {
 
   const deleteTemplateMatch = pathname.match(/^\/api\/templates\/([^/]+)$/);
   if (req.method === "DELETE" && deleteTemplateMatch) {
+    const payload = await readBody(req).catch(() => ({}));
+    const requester = String(payload.requester || "").trim();
     const template = store.templates.find((t) => t.id === deleteTemplateMatch[1]);
     if (!template) {
       sendError(res, 404, "模板不存在");
+      return;
+    }
+    if (!requester || template.creator !== requester) {
+      sendError(res, 403, "只能删除本人创建的模板");
       return;
     }
     store.templates = store.templates.filter((t) => t.id !== template.id);
@@ -564,9 +576,15 @@ async function handleApi(req, res, pathname) {
 
   const useTemplateMatch = pathname.match(/^\/api\/templates\/([^/]+)\/use$/);
   if (req.method === "POST" && useTemplateMatch) {
+    const payload = await readBody(req).catch(() => ({}));
+    const requester = String(payload.requester || "").trim();
     const template = store.templates.find((t) => t.id === useTemplateMatch[1]);
     if (!template) {
       sendError(res, 404, "模板不存在");
+      return;
+    }
+    if (!requester || template.creator !== requester) {
+      sendError(res, 403, "只能使用本人创建的模板");
       return;
     }
     template.lastUsedAt = new Date().toISOString();
