@@ -36,6 +36,24 @@
   ],
   "requests": [
     {
+      "id": "req-004",
+      "requestNo": "PR-20260617-004",
+      "itemName": "门店盘点扫码枪",
+      "category": "办公设备",
+      "department": "门店运营",
+      "requester": "陈璐",
+      "quantity": 10,
+      "budget": 12000,
+      "neededDate": "2026-09-30",
+      "reason": "第三季度门店补充，数量增加并上调预算。",
+      "status": "quote_pending",
+      "selectedQuoteId": null,
+      "orderId": null,
+      "templateName": "季度扫码枪补充",
+      "createdAt": "2026-06-17T06:06:47.219Z",
+      "updatedAt": "2026-06-17T06:06:47.219Z"
+    },
+    {
       "id": "req-001",
       "requestNo": "PR-20260617-001",
       "itemName": "门店盘点扫码枪",
@@ -174,7 +192,36 @@
     }
   ],
   "exceptions": [],
+  "templates": [
+    {
+      "id": "tpl-001",
+      "name": "季度扫码枪补充",
+      "itemName": "门店盘点扫码枪",
+      "category": "办公设备",
+      "department": "门店运营",
+      "quantity": 8,
+      "budget": 9600,
+      "reason": "现有扫码设备老化，月底盘点前需要补齐。",
+      "creator": "陈璐",
+      "lastUsedAt": "2026-06-17T06:06:47.219Z",
+      "createdAt": "2026-06-17T06:05:12.498Z"
+    }
+  ],
   "events": [
+    {
+      "id": "evt-005",
+      "targetType": "request",
+      "targetId": "req-004",
+      "message": "陈璐 基于模板「季度扫码枪补充」提交采购申请 PR-20260617-004",
+      "createdAt": "2026-06-17T06:06:47.219Z"
+    },
+    {
+      "id": "evt-004",
+      "targetType": "template",
+      "targetId": "tpl-001",
+      "message": "陈璐 创建模板「季度扫码枪补充」",
+      "createdAt": "2026-06-17T06:05:12.498Z"
+    },
     {
       "id": "evt-003",
       "targetType": "order",
@@ -198,12 +245,13 @@
     }
   ],
   "counters": {
-    "request": 3,
+    "request": 4,
     "quote": 3,
     "approval": 3,
     "order": 1,
     "receipt": 1,
     "exception": 0,
-    "event": 3
+    "event": 5,
+    "template": 1
   }
 }

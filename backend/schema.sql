@@ -23,6 +23,7 @@ CREATE TABLE purchase_requests (
   status VARCHAR(30) NOT NULL,
   selected_quote_id VARCHAR(32),
   order_id VARCHAR(32),
+  template_name VARCHAR(120),
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -97,12 +98,30 @@ CREATE TABLE operation_events (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+CREATE TABLE templates (
+  id VARCHAR(32) PRIMARY KEY,
+  name VARCHAR(120) NOT NULL,
+  item_name VARCHAR(160) NOT NULL,
+  category VARCHAR(60) NOT NULL,
+  department VARCHAR(60) NOT NULL,
+  quantity INT NOT NULL CHECK (quantity > 0),
+  budget DECIMAL(12, 2) NOT NULL CHECK (budget > 0),
+  reason TEXT NOT NULL,
+  creator VARCHAR(40) NOT NULL,
+  last_used_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE (name, creator)
+);
+
 CREATE INDEX idx_requests_status ON purchase_requests(status);
 CREATE INDEX idx_requests_department ON purchase_requests(department);
+CREATE INDEX idx_requests_template_name ON purchase_requests(template_name);
 CREATE INDEX idx_quotes_request ON supplier_quotes(request_id);
 CREATE INDEX idx_orders_status ON purchase_orders(status);
 CREATE INDEX idx_receipts_order ON receipts(order_id);
 CREATE INDEX idx_exceptions_order_status ON order_exceptions(order_id, status);
+CREATE INDEX idx_templates_creator ON templates(creator);
+CREATE INDEX idx_templates_last_used ON templates(last_used_at DESC);
 
 INSERT INTO suppliers (id, name, contact, phone, category, rating, settlement_cycle) VALUES
 ('sup-001', '华东办公设备有限公司', '周敏', '13800010001', '办公设备', 4.60, '月结'),

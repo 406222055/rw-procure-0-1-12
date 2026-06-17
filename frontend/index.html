@@ -27,6 +27,16 @@
             </select>
           </div>
           <form class="new-request" id="requestForm">
+            <div class="template-bar">
+              <label class="template-select">
+                <span>选择模板</span>
+                <select name="templateSelect" id="templateSelect">
+                  <option value="">-- 不使用模板 --</option>
+                </select>
+              </label>
+              <button type="button" class="secondary small" id="manageTemplatesBtn">管理模板</button>
+            </div>
+            <input type="hidden" name="templateId" id="templateId" />
             <div class="form-grid">
               <label>
                 <span>物品</span>
@@ -69,7 +79,10 @@
         <section class="panel detail-panel">
           <div class="panel-head">
             <h2>申请详情</h2>
-            <span class="muted" id="selectedHint"></span>
+            <div class="panel-head-actions">
+              <span class="muted" id="selectedHint"></span>
+              <button type="button" class="secondary small" id="saveAsTemplateBtn" style="display:none;">保存为模板</button>
+            </div>
           </div>
           <div id="requestDetail" class="detail-empty">请选择一条采购申请</div>
         </section>
@@ -90,6 +103,45 @@
         </section>
       </section>
     </main>
+
+    <div class="modal" id="saveTemplateModal" style="display:none;">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>保存为模板</h3>
+          <button type="button" class="close-btn" data-close-modal="saveTemplateModal">×</button>
+        </div>
+        <form id="saveTemplateForm">
+          <label>
+            <span>模板名称</span>
+            <input name="name" required placeholder="如：季度办公耗材补充" />
+          </label>
+          <div class="modal-preview" id="templatePreview"></div>
+          <div class="modal-actions">
+            <button type="button" class="secondary" data-close-modal="saveTemplateModal">取消</button>
+            <button type="submit">保存模板</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="modal" id="manageTemplatesModal" style="display:none;">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3>我的模板</h3>
+          <button type="button" class="close-btn" data-close-modal="manageTemplatesModal">×</button>
+        </div>
+        <div class="template-filter">
+          <label>
+            <span>当前申请人</span>
+            <input type="text" id="templateRequester" placeholder="输入姓名查看自己的模板" />
+          </label>
+        </div>
+        <div id="templateManagerList" class="template-manager-list"></div>
+        <div class="modal-actions">
+          <button type="button" class="secondary" data-close-modal="manageTemplatesModal">关闭</button>
+        </div>
+      </div>
+    </div>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <script src="./app.js"></script>

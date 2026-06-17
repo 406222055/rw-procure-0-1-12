@@ -1,7 +1,9 @@
 const state = {
   data: null,
   selectedRequestId: null,
-  statusFilter: "all"
+  statusFilter: "all",
+  templateFilterRequester: "",
+  selectedTemplateId: null
 };
 
 const els = {
@@ -15,7 +17,17 @@ const els = {
   requestForm: document.querySelector("#requestForm"),
   departmentSelect: document.querySelector("#departmentSelect"),
   refreshBtn: document.querySelector("#refreshBtn"),
-  toast: document.querySelector("#toast")
+  toast: document.querySelector("#toast"),
+  templateSelect: document.querySelector("#templateSelect"),
+  templateIdInput: document.querySelector("#templateId"),
+  manageTemplatesBtn: document.querySelector("#manageTemplatesBtn"),
+  saveAsTemplateBtn: document.querySelector("#saveAsTemplateBtn"),
+  saveTemplateModal: document.querySelector("#saveTemplateModal"),
+  saveTemplateForm: document.querySelector("#saveTemplateForm"),
+  templatePreview: document.querySelector("#templatePreview"),
+  manageTemplatesModal: document.querySelector("#manageTemplatesModal"),
+  templateManagerList: document.querySelector("#templateManagerList"),
+  templateRequesterInput: document.querySelector("#templateRequester")
 };
 
 const statusClass = {
@@ -84,6 +96,7 @@ function render() {
   renderStatusFilter();
   renderDepartments();
   renderStats();
+  renderTemplateSelect();
   renderRequests();
   renderDetail();
   renderOrders();
@@ -101,6 +114,34 @@ function renderStatusFilter() {
 
 function renderDepartments() {
   els.departmentSelect.innerHTML = state.data.departments.map((item) => `<option value="${item}">${item}</option>`).join("");
+}
+
+function currentRequester() {
+  const requesterInput = els.requestForm.querySelector('input[name="requester"]');
+  return requesterInput ? requesterInput.value.trim() : "";
+}
+
+function sortedTemplatesForUser(requester) {
+  if (!requester) return [];
+  return state.data.templates
+    .filter((t) => t.creator === requester)
+    .sort((a, b) => new Date(b.lastUsedAt) - new Date(a.lastUsedAt));
+}
+
+function renderTemplateSelect() {
+  const requester = currentRequester();
+  const templates = sortedTemplatesForUser(requester);
+  const currentValue = state.selectedTemplateId || "";
+  if (!templates.length) {
+    els.templateSelect.innerHTML = `<option value="">-- 无可用模板，请先输入申请人 --</option>`;
+    els.templateSelect.disabled = true;
+    return;
+  }
+  els.templateSelect.disabled = false;
+  els.templateSelect.innerHTML = `<option value="">-- 不使用模板 --</option>${templates
+    .map((t) => `<option value="${t.id}">${t.name}（${t.itemName}）</option>`)
+    .join("")}`;
+  els.templateSelect.value = currentValue;
 }
 
 function renderStats() {
@@ -130,6 +171,9 @@ function renderRequests() {
   els.requestList.innerHTML = requests
     .map((request) => {
       const selected = request.id === state.selectedRequestId ? " active" : "";
+      const templateBadge = request.templateName
+        ? `<span class="template-tag" title="来源模板">模板：${request.templateName}</span>`
+        : "";
       return `
         <article class="request-card${selected}" data-request-id="${request.id}">
           <h3>${request.itemName}</h3>
@@ -139,6 +183,7 @@ function renderRequests() {
             <span>${request.department}</span>
             <span>预算 ${money(request.budget)}</span>
             <span>需用 ${request.neededDate}</span>
+            ${templateBadge}
           </div>
         </article>
       `;
@@ -154,12 +199,17 @@ function renderDetail() {
   const request = selectedRequest();
   if (!request) {
     els.selectedHint.textContent = "";
+    els.saveAsTemplateBtn.style.display = "none";
     els.requestDetail.className = "detail-empty";
     els.requestDetail.textContent = "请选择一条采购申请";
     return;
   }
   els.selectedHint.textContent = request.requestNo;
+  els.saveAsTemplateBtn.style.display = "";
   els.requestDetail.className = "detail-body";
+  const templateTag = request.templateName
+    ? `<span class="template-tag" title="来源模板">来自模板：${request.templateName}</span>`
+    : "";
   els.requestDetail.innerHTML = `
     <div class="summary-grid">
       <div class="summary-item"><span>申请人</span><strong>${request.requester}</strong></div>
@@ -169,6 +219,7 @@ function renderDetail() {
       <div class="summary-item"><span>需用日期</span><strong>${request.neededDate}</strong></div>
       <div class="summary-item"><span>状态</span><strong>${request.statusLabel}</strong></div>
     </div>
+    ${templateTag ? `<div style="margin-bottom:12px;">${templateTag}</div>` : ""}
     <p>${request.reason}</p>
     ${renderQuotes(request)}
     ${renderQuoteForm(request)}
@@ -357,6 +408,150 @@ function renderEvents() {
     .join("");
 }
 
+function openModal(modal) {
+  modal.style.display = "flex";
+}
+
+function closeModal(modal) {
+  modal.style.display = "none";
+}
+
+function fillFormFromTemplate(template) {
+  const form = els.requestForm;
+  form.itemName.value = template.itemName;
+  form.category.value = template.category;
+  form.department.value = template.department;
+  form.quantity.value = template.quantity;
+  form.budget.value = template.budget;
+  form.reason.value = template.reason;
+  els.templateIdInput.value = template.id;
+  state.selectedTemplateId = template.id;
+}
+
+function clearTemplateSelection() {
+  els.templateIdInput.value = "";
+  state.selectedTemplateId = null;
+}
+
+function openSaveTemplateModal() {
+  const request = selectedRequest();
+  if (!request) {
+    toast("请先选择一条采购申请");
+    return;
+  }
+  els.templatePreview.innerHTML = `
+    <h4>将保存以下字段</h4>
+    <div class="preview-grid">
+      <div><span>物品</span><strong>${request.itemName}</strong></div>
+      <div><span>品类</span><strong>${request.category}</strong></div>
+      <div><span>部门</span><strong>${request.department}</strong></div>
+      <div><span>申请人</span><strong>${request.requester}</strong></div>
+      <div><span>数量</span><strong>${request.quantity}</strong></div>
+      <div><span>预算</span><strong>${money(request.budget)}</strong></div>
+      <div class="preview-full"><span>采购原因</span><strong>${request.reason}</strong></div>
+    </div>
+  `;
+  els.saveTemplateForm.reset();
+  openModal(els.saveTemplateModal);
+}
+
+async function handleSaveTemplate(event) {
+  event.preventDefault();
+  const request = selectedRequest();
+  if (!request) {
+    toast("请先选择采购申请");
+    return;
+  }
+  const payload = formPayload(event.currentTarget);
+  try {
+    await api("/api/templates", {
+      method: "POST",
+      body: JSON.stringify({
+        ...payload,
+        itemName: request.itemName,
+        category: request.category,
+        department: request.department,
+        requester: request.requester,
+        quantity: request.quantity,
+        budget: request.budget,
+        reason: request.reason
+      })
+    });
+    closeModal(els.saveTemplateModal);
+    const data = await api("/api/bootstrap");
+    replaceData(data);
+    toast(`模板「${payload.name}」已保存`);
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
+function renderTemplateManagerList() {
+  const requester = state.templateFilterRequester || currentRequester();
+  const templates = sortedTemplatesForUser(requester);
+  if (!requester) {
+    els.templateManagerList.innerHTML = `<div class="template-empty">请先在左侧「申请人」字段中输入姓名以查看模板</div>`;
+    return;
+  }
+  if (!templates.length) {
+    els.templateManagerList.innerHTML = `<div class="template-empty">该申请人暂无模板</div>`;
+    return;
+  }
+  els.templateManagerList.innerHTML = templates
+    .map((template) => `
+      <div class="template-item" data-template-id="${template.id}">
+        <div class="template-item-head">
+          <h4>${template.name}</h4>
+          <div class="template-item-actions">
+            <button type="button" class="secondary small" data-action="useTemplate" data-template-id="${template.id}">使用</button>
+            <button type="button" class="danger small" data-action="deleteTemplate" data-template-id="${template.id}">删除</button>
+          </div>
+        </div>
+        <div class="template-item-meta">
+          <span>${template.itemName}</span>
+          <span>${template.category}</span>
+          <span>${template.department}</span>
+          <span>数量 ${template.quantity}</span>
+          <span>预算 ${money(template.budget)}</span>
+          <span>最近使用 ${dateText(template.lastUsedAt)}</span>
+        </div>
+      </div>
+    `)
+    .join("");
+}
+
+function openManageTemplatesModal() {
+  els.templateRequesterInput.value = state.templateFilterRequester || currentRequester();
+  renderTemplateManagerList();
+  openModal(els.manageTemplatesModal);
+}
+
+async function handleUseTemplate(templateId) {
+  const requester = state.templateFilterRequester || currentRequester();
+  const template = state.data.templates.find((t) => t.id === templateId && t.creator === requester);
+  if (!template) {
+    toast("模板不存在");
+    return;
+  }
+  fillFormFromTemplate(template);
+  closeModal(els.manageTemplatesModal);
+  toast(`已填充模板「${template.name}」，请确认并修改后提交`);
+}
+
+async function handleDeleteTemplate(templateId) {
+  if (!confirm("确定删除该模板吗？")) return;
+  try {
+    await api(`/api/templates/${templateId}`, { method: "DELETE" });
+    const data = await api("/api/bootstrap");
+    replaceData(data);
+    renderTemplateManagerList();
+    renderTemplateSelect();
+    toast("模板已删除");
+  } catch (error) {
+    toast(error.message);
+  }
+}
+
 function formPayload(form) {
   const formData = new FormData(form);
   return Object.fromEntries(formData.entries());
@@ -381,10 +576,12 @@ els.refreshBtn.addEventListener("click", async () => {
 
 els.requestForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  const form = event.currentTarget;
   try {
-    const payload = formPayload(event.currentTarget);
+    const payload = formPayload(form);
     const data = await api("/api/requests", { method: "POST", body: JSON.stringify(payload) });
-    event.currentTarget.reset();
+    form.reset();
+    clearTemplateSelection();
     replaceData(data);
     toast("采购申请已提交");
   } catch (error) {
@@ -436,6 +633,76 @@ els.orderList.addEventListener("submit", async (event) => {
     toast(form.dataset.form === "receive" ? "收货已登记" : "异常已登记");
   } catch (error) {
     toast(error.message);
+  }
+});
+
+els.templateSelect.addEventListener("change", async (event) => {
+  const templateId = event.target.value;
+  if (!templateId) {
+    clearTemplateSelection();
+    return;
+  }
+  const requester = currentRequester();
+  const template = state.data.templates.find((t) => t.id === templateId && t.creator === requester);
+  if (!template) {
+    toast("模板不存在或不属于当前申请人");
+    els.templateSelect.value = "";
+    clearTemplateSelection();
+    return;
+  }
+  try {
+    await api(`/api/templates/${templateId}/use`, { method: "POST" });
+    const data = await api("/api/bootstrap");
+    replaceData(data);
+  } catch (error) {
+    toast(error.message);
+  }
+  fillFormFromTemplate(template);
+  toast(`已填充模板「${template.name}」，可继续修改后提交`);
+});
+
+els.manageTemplatesBtn.addEventListener("click", openManageTemplatesModal);
+els.saveAsTemplateBtn.addEventListener("click", openSaveTemplateModal);
+els.saveTemplateForm.addEventListener("submit", handleSaveTemplate);
+
+document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const modal = document.getElementById(btn.dataset.closeModal);
+    if (modal) closeModal(modal);
+  });
+});
+
+document.querySelectorAll(".modal").forEach((modal) => {
+  modal.addEventListener("click", (event) => {
+    if (event.target === modal) closeModal(modal);
+  });
+});
+
+const requesterInput = els.requestForm.querySelector('input[name="requester"]');
+if (requesterInput) {
+  requesterInput.addEventListener("input", () => {
+    state.selectedTemplateId = null;
+    renderTemplateSelect();
+  });
+}
+
+els.templateRequesterInput.addEventListener("input", (event) => {
+  state.templateFilterRequester = event.target.value.trim();
+  renderTemplateManagerList();
+});
+
+els.templateManagerList.addEventListener("click", async (event) => {
+  const useBtn = event.target.closest("[data-action='useTemplate']");
+  if (useBtn) {
+    event.stopPropagation();
+    await handleUseTemplate(useBtn.dataset.templateId);
+    return;
+  }
+  const deleteBtn = event.target.closest("[data-action='deleteTemplate']");
+  if (deleteBtn) {
+    event.stopPropagation();
+    await handleDeleteTemplate(deleteBtn.dataset.templateId);
+    return;
   }
 });
 

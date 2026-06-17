@@ -174,6 +174,12 @@ function buildStats(store) {
   };
 }
 
+function userTemplates(store, requester) {
+  return store.templates
+    .filter((template) => template.creator === requester)
+    .sort((a, b) => new Date(b.lastUsedAt) - new Date(a.lastUsedAt));
+}
+
 function bootstrap(store) {
   return {
     departments: store.departments,
@@ -182,7 +188,8 @@ function bootstrap(store) {
     orders: store.orders.map((order) => decorateOrder(store, order)),
     events: store.events,
     stats: buildStats(store),
-    statusLabels: STATUS_LABELS
+    statusLabels: STATUS_LABELS,
+    templates: store.templates
   };
 }
 
@@ -257,6 +264,14 @@ async function handleApi(req, res, pathname) {
       return;
     }
     const requestId = nextId(store, "request", "req");
+    let templateName = null;
+    if (payload.templateId) {
+      const template = store.templates.find((t) => t.id === payload.templateId && t.creator === payload.requester);
+      if (template) {
+        templateName = template.name;
+        template.lastUsedAt = new Date().toISOString();
+      }
+    }
     const request = {
       id: requestId,
       requestNo: `PR-${todayStamp()}-${String(store.counters.request).padStart(3, "0")}`,
@@ -271,6 +286,7 @@ async function handleApi(req, res, pathname) {
       status: "quote_pending",
       selectedQuoteId: null,
       orderId: null,
+      templateName,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
@@ -279,7 +295,10 @@ async function handleApi(req, res, pathname) {
       return;
     }
     store.requests.unshift(request);
-    addEvent(store, "request", request.id, `${request.requester} 提交采购申请 ${request.requestNo}`);
+    const eventMsg = templateName
+      ? `${request.requester} 基于模板「${templateName}」提交采购申请 ${request.requestNo}`
+      : `${request.requester} 提交采购申请 ${request.requestNo}`;
+    addEvent(store, "request", request.id, eventMsg);
     writeStore(store);
     sendJson(res, 201, bootstrap(store));
     return;
@@ -474,6 +493,85 @@ async function handleApi(req, res, pathname) {
     addEvent(store, "order", order.id, `${order.orderNo} 登记异常：${exception.type}`);
     writeStore(store);
     sendJson(res, 201, bootstrap(store));
+    return;
+  }
+
+  if (req.method === "GET" && pathname === "/api/templates") {
+    const parsedUrl = new URL(req.url, `http://${req.headers.host}`);
+    const requester = parsedUrl.searchParams.get("requester");
+    if (!requester) {
+      sendError(res, 400, "缺少 requester 参数");
+      return;
+    }
+    sendJson(res, 200, userTemplates(store, requester));
+    return;
+  }
+
+  if (req.method === "POST" && pathname === "/api/templates") {
+    const payload = await readBody(req);
+    const missing = requireFields(payload, ["name", "itemName", "category", "department", "requester", "quantity", "budget", "reason"]);
+    if (missing) {
+      sendError(res, 400, missing);
+      return;
+    }
+    const name = String(payload.name).trim();
+    const requester = String(payload.requester).trim();
+    const duplicate = store.templates.find(
+      (template) => template.name === name && template.creator === requester
+    );
+    if (duplicate) {
+      sendError(res, 409, `模板名称「${name}」已存在`);
+      return;
+    }
+    const templateId = nextId(store, "template", "tpl");
+    const template = {
+      id: templateId,
+      name,
+      itemName: String(payload.itemName).trim(),
+      category: String(payload.category).trim(),
+      department: String(payload.department).trim(),
+      quantity: Number(payload.quantity),
+      budget: Number(payload.budget),
+      reason: String(payload.reason).trim(),
+      creator: requester,
+      lastUsedAt: new Date().toISOString(),
+      createdAt: new Date().toISOString()
+    };
+    if (!Number.isFinite(template.quantity) || template.quantity <= 0 || !Number.isFinite(template.budget) || template.budget <= 0) {
+      sendError(res, 400, "数量和预算必须大于 0");
+      return;
+    }
+    store.templates.unshift(template);
+    addEvent(store, "template", template.id, `${requester} 创建模板「${name}」`);
+    writeStore(store);
+    sendJson(res, 201, template);
+    return;
+  }
+
+  const deleteTemplateMatch = pathname.match(/^\/api\/templates\/([^/]+)$/);
+  if (req.method === "DELETE" && deleteTemplateMatch) {
+    const template = store.templates.find((t) => t.id === deleteTemplateMatch[1]);
+    if (!template) {
+      sendError(res, 404, "模板不存在");
+      return;
+    }
+    store.templates = store.templates.filter((t) => t.id !== template.id);
+    addEvent(store, "template", template.id, `删除模板「${template.name}」`);
+    writeStore(store);
+    sendJson(res, 200, { success: true });
+    return;
+  }
+
+  const useTemplateMatch = pathname.match(/^\/api\/templates\/([^/]+)\/use$/);
+  if (req.method === "POST" && useTemplateMatch) {
+    const template = store.templates.find((t) => t.id === useTemplateMatch[1]);
+    if (!template) {
+      sendError(res, 404, "模板不存在");
+      return;
+    }
+    template.lastUsedAt = new Date().toISOString();
+    writeStore(store);
+    sendJson(res, 200, template);
     return;
   }
 
